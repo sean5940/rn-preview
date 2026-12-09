@@ -6,6 +6,7 @@ import { applyFontScale, type ResolvedFontScale } from './fontScale.ts';
 import { PreviewProviders, resolveInsets } from './PreviewProviders.tsx';
 import { PreviewCellProvider } from './previewCell.tsx';
 import { PREVIEW_DEVICE_TEST_ID, PreviewDeviceProvider, resolveDevice } from './previewDevice.tsx';
+import { observeSvgIdScope } from './svgIdScope.ts';
 import { observeYogaAbsoluteWidth } from './yogaAbsoluteWidth.ts';
 import { LottieFrameProvider } from './previewLottie.tsx';
 import { FIRST_PRESS_DELAY_MS, isCapturing, NEXT_PRESS_DELAY_MS, pressText } from './previewInteractions.ts';
@@ -162,6 +163,12 @@ export const PreviewCase = <P,>({
         const frame = frameRef.current as unknown as Element | null;
         if (frame === null) return undefined;
         return observeYogaAbsoluteWidth(frame);
+    }, []);
+
+    useEffect(() => {
+        const frame = frameRef.current as unknown as Element | null;
+        if (frame === null) return undefined;
+        return observeSvgIdScope(frame);
     }, []);
 
     // Grow the text before fitting the sheet height. In the reverse order the sheet clips without

@@ -211,6 +211,16 @@ react-native-svg component. Note that a `require` inside a conditional now alway
 the view's actual aspect ratio, so **the angle of a diagonal gradient can differ slightly.** Vertical and horizontal
 match.
 
+### Ids inside an svg
+
+On a device each `Svg` is its own native view, so an `id` and the `url(#id)` that points at it only meet inside that
+view. In a browser ids belong to the whole document and a reference resolves to the first element carrying that id.
+A preview page draws the same component in many cells, so a component that hardcodes `id='gradient'` was painted
+with the gradient of the copy drawn before it: a blue animated border came out red.
+
+`src/svgIdScope.ts` gives each outermost `<svg>` its own prefix, renaming the ids defined inside it and the
+references that point at them. As on a device, a reference no longer reaches a definition in another `<svg>`.
+
 ### Window size and measured coordinates
 
 In a browser `useWindowDimensions` and `measureInWindow` answer about the browser window (1440 wide, with cells
