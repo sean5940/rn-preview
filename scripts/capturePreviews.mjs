@@ -78,6 +78,36 @@ const settleAnimations = () => {
     }
 };
 
+/** Every non-zero scroll offset on the page, as one comparable value. Runs inside the browser. */
+const readScrollOffsets = () =>
+    [...document.querySelectorAll('*')]
+        .filter((el) => el.scrollTop !== 0 || el.scrollLeft !== 0)
+        .map((el) => `${el.scrollTop},${el.scrollLeft}`)
+        .join('|');
+
+const SCROLL_POLL_MS = 100;
+const SCROLL_REST_LIMIT_MS = 3000;
+
+/**
+ * Waits until nothing on the page is scrolling any more.
+ *
+ * A screen that scrolls to the next section after a press does it with a scroll animation.
+ * That is not a Web Animation, so `settleAnimations` cannot finish it, and a fixed pause shoots it
+ * wherever it happens to be: the same declaration came out at two different scroll positions
+ * depending on how busy the page was. Two unchanged readings in a row count as rest. The limit
+ * keeps a screen that never stops scrolling from hanging the capture.
+ */
+const waitForScrollToRest = async (page) => {
+    let previous = await page.evaluate(readScrollOffsets);
+    let unchanged = 0;
+    for (let waited = 0; waited < SCROLL_REST_LIMIT_MS && unchanged < 2; waited += SCROLL_POLL_MS) {
+        await page.waitForTimeout(SCROLL_POLL_MS);
+        const current = await page.evaluate(readScrollOffsets);
+        unchanged = current === previous ? unchanged + 1 : 0;
+        previous = current;
+    }
+};
+
 const extractGeometry = (cellLabelPattern) => {
     const isLeafText = (el) => el.children.length === 0 && (el.textContent ?? '').trim().length > 0;
     // Device chrome (status bar, home indicator) is drawn by the device, so it is not part of the
@@ -365,6 +395,7 @@ const capture = async () => {
                         if (mismatch !== undefined) throw new Error(mismatch);
                         await onPage.locator('[data-rn-preview-press]').click();
                         await onPage.waitForTimeout(300);
+                        await waitForScrollToRest(onPage);
                         await onPage.evaluate(settleAnimations);
                     }
                 }
