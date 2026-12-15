@@ -37,7 +37,7 @@ const LOADING_TEXT = 'Loading';
 const FAILURE_TEXT = 'Failed to load preview declaration';
 
 const parseArgs = (argv) => {
-    const args = { out: './captures', files: [], names: [], url: undefined, timeoutMs: 30000, geometry: false };
+    const args = { out: './captures', files: [], names: [], url: undefined, timeoutMs: 30000, geometry: false, cells: false };
     for (let i = 0; i < argv.length; i++) {
         const key = argv[i];
         if (key === '--out') args.out = argv[++i];
@@ -46,6 +46,7 @@ const parseArgs = (argv) => {
         else if (key === '--url') args.url = argv[++i];
         else if (key === '--timeout') args.timeoutMs = Number(argv[++i]);
         else if (key === '--geometry') args.geometry = true;
+        else if (key === '--cells') args.cells = true;
     }
     return args;
 };
@@ -324,7 +325,9 @@ const capture = async () => {
         /** Loads a declaration and reports whether it rendered. A broken one is recorded and skipped. */
         const open = async (target, onPage) => {
             const pageUrl = `${base}/?embed=1&file=${encodeURIComponent(target.path)}`;
-            await onPage.goto(pageUrl, { waitUntil: 'networkidle', timeout: args.timeoutMs });
+            // A cell capture is for a viewer waiting on one state, so it does not sit out networkidle's
+            // quiet half second. The declaration module is still awaited through the loading text below.
+            await onPage.goto(pageUrl, { waitUntil: args.cells ? 'load' : 'networkidle', timeout: args.timeoutMs });
             await onPage.waitForFunction((loading) => !document.body.innerText.includes(loading), LOADING_TEXT, {
                 timeout: args.timeoutMs,
             });
@@ -431,6 +434,50 @@ const capture = async () => {
         };
 
         /**
+         * Saves every cell as its own PNG instead of one picture of the whole grid.
+         *
+         * For a viewer that shows one state at a time and switches between them: each state is a
+         * separate file, so switching needs no new capture. Fonts and images are awaited, with a
+         * ceiling, in place of the fixed pauses `shoot` takes, which is what keeps a screen near one
+         * second on a warm server. Each line reads `cell <name> <label> <png> <width>x<height>`, the size in
+         * CSS pixels (the PNG holds twice that).
+         */
+        const shootCells = async (onPage, name) => {
+            await onPage.evaluate(async () => {
+                const pending = [...document.images].filter((img) => !img.complete);
+                const images = Promise.all(
+                    pending.map((img) => new Promise((done) => img.addEventListener('loadend', done, { once: true }))),
+                );
+                const ceiling = new Promise((done) => setTimeout(done, 1500));
+                await Promise.race([Promise.all([document.fonts.ready, images]), ceiling]);
+                await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            });
+            await onPage.evaluate(settleAnimations);
+            const cells = await onPage.evaluate((pattern) => {
+                const regex = new RegExp(pattern);
+                const labels = [...document.querySelectorAll('div')].filter(
+                    (el) => el.children.length === 0 && regex.test((el.textContent ?? '').trim()),
+                );
+                return labels.flatMap((label, index) => {
+                    const content = [...(label.parentElement?.children ?? [])].find((c) => c !== label);
+                    if (!content) return [];
+                    content.setAttribute('data-rn-preview-shot', String(index));
+                    return [{ id: index, label: (label.textContent ?? '').trim() }];
+                });
+            }, CELL_LABEL_PATTERN.source);
+            if (cells.length === 0) throw new Error('No cell was found on the page.');
+            for (const cell of cells) {
+                const outPath = resolve(args.out, `${name.replaceAll('/', '__')}__cell${cell.id}.png`);
+                const element = onPage.locator(`[data-rn-preview-shot="${cell.id}"]`);
+                await element.screenshot({ path: outPath });
+                const box = await element.boundingBox();
+                const size = box ? `${Math.round(box.width)}x${Math.round(box.height)}` : '';
+                results.push({ name, status: 'cell', detail: `${cell.label}\t${outPath}\t${size}` });
+            }
+            results.push({ name, status: 'captured', detail: `${cells.length} cells` });
+        };
+
+        /**
          * Captures a declaration that asked for a controlled clock (`timeline`, `filmstrip`, `now`).
          *
          * The clock has to be installed before the page's scripts run, so the declaration is opened
@@ -473,7 +520,8 @@ const capture = async () => {
                     return;
                 }
                 await runInteractions(page, meta?.interactions);
-                await shoot(page, target.name, outPath);
+                if (args.cells) await shootCells(page, target.name);
+                else await shoot(page, target.name, outPath);
             } catch (error) {
                 results.push({
                     name: target.name,
@@ -509,7 +557,7 @@ const capture = async () => {
         process.stdout.write(`${r.status}\t${r.name}\t${r.detail}\n`);
     }
     const captured = results.filter((r) => r.status === 'captured').length;
-    process.stdout.write(`\ncaptured ${captured}/${results.length}\n`);
+    process.stdout.write(`\ncaptured ${captured}/${results.filter((r) => r.status !== 'cell').length}\n`);
     process.exit(captured === 0 ? 1 : 0);
 };
 
