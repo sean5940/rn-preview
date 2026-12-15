@@ -86,6 +86,8 @@ export const buildWebReplacements = (): ViteAlias[] => [
     // Its web implementation drops the React Native style and draws through the optional peer below.
     // The stand-in keeps the style and draws with lottie-web, so the block is the size it is on a device.
     { find: /^lottie-react-native$/, replacement: resolve(here, 'stubs/lottieView.tsx') },
+    // No web implementation at all: it renders a native view, so remote images came out blank.
+    { find: /^@d11\/react-native-fast-image$/, replacement: resolve(here, 'stubs/fastImage.tsx') },
     // An optional peer that is not installed, so there is no entry point to read.
     { find: /^@lottiefiles\/dotlottie-react$/, replacement: NATIVE_STUB },
 ];
