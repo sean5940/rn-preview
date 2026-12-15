@@ -5,6 +5,7 @@
  *   npm run capture -- --name screens/account/components/SubscriptionRefundListItem
  *   npm run capture -- --file /abs/path/X.preview.tsx --out ./captures
  *   MOBILE_APP_PATH=<worktree> npm run capture -- --name ui/Badge
+ *   npm run capture -- --name ui/Badge --query login=1  # extra page query, read by project overrides
  *
  * This is the capture step of design self-QA. The point is to put the render side by side with a
  * design render and compare, so the whole embed view including the variant and state grid is shot
@@ -37,7 +38,7 @@ const LOADING_TEXT = 'Loading';
 const FAILURE_TEXT = 'Failed to load preview declaration';
 
 const parseArgs = (argv) => {
-    const args = { out: './captures', files: [], names: [], url: undefined, timeoutMs: 30000, geometry: false, cells: false };
+    const args = { out: './captures', files: [], names: [], url: undefined, timeoutMs: 30000, geometry: false, cells: false, query: [] };
     for (let i = 0; i < argv.length; i++) {
         const key = argv[i];
         if (key === '--out') args.out = argv[++i];
@@ -47,6 +48,7 @@ const parseArgs = (argv) => {
         else if (key === '--timeout') args.timeoutMs = Number(argv[++i]);
         else if (key === '--geometry') args.geometry = true;
         else if (key === '--cells') args.cells = true;
+        else if (key === '--query') args.query.push(argv[++i]);
     }
     return args;
 };
@@ -324,7 +326,10 @@ const capture = async () => {
     try {
         /** Loads a declaration and reports whether it rendered. A broken one is recorded and skipped. */
         const open = async (target, onPage) => {
-            const pageUrl = `${base}/?embed=1&file=${encodeURIComponent(target.path)}`;
+            // `--query k=v` goes onto the page URL untouched. The tool reads none of it; a project's
+            // overrides can (the mobile app's redux provider logs in a fake user on login=1).
+            const extra = args.query.map((q) => `&${q}`).join('');
+            const pageUrl = `${base}/?embed=1&file=${encodeURIComponent(target.path)}${extra}`;
             // A cell capture is for a viewer waiting on one state, so it does not sit out networkidle's
             // quiet half second. The declaration module is still awaited through the loading text below.
             await onPage.goto(pageUrl, { waitUntil: args.cells ? 'load' : 'networkidle', timeout: args.timeoutMs });
