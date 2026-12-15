@@ -228,7 +228,10 @@ const buildScreenBody = (analysis: ComponentAnalysis): string[] => {
     const base = whole.length > 0 ? queries.filter((usage) => usage !== first) : queries;
 
     const constants = base.map((usage) => {
-        const value = usage.dataType === undefined ? 'undefined' : toMockLiteral(usage.dataType, constName(usage));
+        const value =
+            usage.dataType === undefined
+                ? 'undefined'
+                : toMockLiteral(usage.dataType, constName(usage), 0, analysis.literalHints);
         return `const ${constName(usage)} = ${value};`;
     });
 

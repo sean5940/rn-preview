@@ -19,6 +19,8 @@ export type ComponentAnalysis = {
     importSpecifier: string;
     propsType: Type | undefined;
     queries: QueryUsage[];
+    /** Strings the component compares response fields against, so mock values pass its filters. */
+    literalHints: Map<string, string>;
     usesNavigation: boolean;
     usesSafeArea: boolean;
 };
@@ -142,6 +144,35 @@ const findQueries = (file: SourceFile): QueryUsage[] => {
     return usages;
 };
 
+const COMPARISONS = new Set([
+    SyntaxKind.EqualsEqualsEqualsToken,
+    SyntaxKind.EqualsEqualsToken,
+    SyntaxKind.ExclamationEqualsEqualsToken,
+    SyntaxKind.ExclamationEqualsToken,
+]);
+
+/**
+ * Reads `x.group === 'introduce'` (either side) as `group` -> `'introduce'`, keeping the first
+ * literal seen for each field name.
+ */
+export const findLiteralHints = (files: SourceFile[]): Map<string, string> => {
+    const hints = new Map<string, string>();
+
+    for (const binary of files.flatMap((file) => file.getDescendantsOfKind(SyntaxKind.BinaryExpression))) {
+        if (!COMPARISONS.has(binary.getOperatorToken().getKind())) continue;
+
+        const sides = [binary.getLeft(), binary.getRight()];
+        const access = sides.find(Node.isPropertyAccessExpression);
+        const literal = sides.find(Node.isStringLiteral);
+        if (access === undefined || literal === undefined) continue;
+
+        const name = access.getName();
+        if (!hints.has(name)) hints.set(name, literal.getLiteralValue());
+    }
+
+    return hints;
+};
+
 const importsAnyOf = (file: SourceFile, modules: string[]): boolean =>
     file.getImportDeclarations().some((declaration) => modules.includes(declaration.getModuleSpecifierValue()));
 
@@ -220,6 +251,7 @@ export const analyzeComponent = (sourcePath: string): ComponentAnalysis | undefi
         importSpecifier: toAliasSpecifier(sourcePath),
         propsType: findPropsType(file, component.name),
         queries,
+        literalHints: findLiteralHints(files),
         usesNavigation: files.some((source) => importsAnyOf(source, ['@react-navigation/native'])),
         usesSafeArea: true,
     };
