@@ -449,11 +449,17 @@ const capture = async () => {
          */
         const shootCells = async (onPage, name) => {
             await onPage.evaluate(async () => {
-                const pending = [...document.images].filter((img) => !img.complete);
+                // A large remote image paints top-down while it downloads, so a shot taken mid-download is
+                // cut off. Wait until each image is fully decoded, not just until loading starts to show.
                 const images = Promise.all(
-                    pending.map((img) => new Promise((done) => img.addEventListener('loadend', done, { once: true }))),
+                    [...document.images].map((img) =>
+                        (img.complete
+                            ? Promise.resolve()
+                            : new Promise((done) => img.addEventListener('loadend', done, { once: true }))
+                        ).then(() => img.decode().catch(() => {})),
+                    ),
                 );
-                const ceiling = new Promise((done) => setTimeout(done, 1500));
+                const ceiling = new Promise((done) => setTimeout(done, 5000));
                 await Promise.race([Promise.all([document.fonts.ready, images]), ceiling]);
                 await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
             });
