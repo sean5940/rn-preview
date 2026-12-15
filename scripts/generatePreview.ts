@@ -1,7 +1,7 @@
 /**
  * Creates a preview declaration draft corresponding to a source file.
  *
- *   node --experimental-strip-types scripts/generatePreview.ts <source path> [--force] [--print-path]
+ *   node --experimental-strip-types scripts/generatePreview.ts <source path> [--force] [--print-path] [--out <path>]
  *
  * They are linked by path convention. Recording "what it draws" inside the declaration puts the
  * same fact in two places, where it drifts. The editor extension calls this script too, so the path
@@ -26,17 +26,22 @@ const formatDraft = async (path: string, source: string): Promise<string> =>
     format(source, { ...(await resolveConfig(path)), filepath: path });
 
 const args = process.argv.slice(2);
-const sourceArg = args.find((arg) => !arg.startsWith('--'));
+const sourceArg = args.find((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--out');
 const force = args.includes('--force');
 const printPathOnly = args.includes('--print-path');
+// Writes the draft somewhere other than the conventional path, always fresh. For a tool that needs a
+// renderable declaration when the one at the conventional path no longer loads (it names a query the
+// current branch does not have), without overwriting what a person wrote there.
+const outIndex = args.indexOf('--out');
+const outArg = outIndex === -1 ? undefined : args[outIndex + 1];
 
 if (sourceArg === undefined) {
-    console.error('usage: generatePreview.ts <source path> [--force] [--print-path]');
+    console.error('usage: generatePreview.ts <source path> [--force] [--print-path] [--out <path>]');
     process.exit(2);
 }
 
 const sourcePath = resolve(sourceArg);
-const previewPath = toPreviewPath(sourcePath);
+const previewPath = outArg === undefined ? toPreviewPath(sourcePath) : resolve(outArg);
 
 if (previewPath === undefined) {
     console.error(
@@ -51,7 +56,7 @@ if (printPathOnly) {
     process.exit(0);
 }
 
-if (existsSync(previewPath) && !force) {
+if (existsSync(previewPath) && !force && outArg === undefined) {
     console.log(previewPath);
     process.exit(0);
 }
