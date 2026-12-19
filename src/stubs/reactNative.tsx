@@ -160,6 +160,7 @@ export const Animated = {
     Text: ReactNativeWeb.Animated.createAnimatedComponent(Text),
 };
 
+export const ActionSheetIOS = nativeStub;
 export const PermissionsAndroid = nativeStub;
 export const ToastAndroid = nativeStub;
 export const DevSettings = nativeStub;
@@ -185,6 +186,7 @@ export default {
     codegenNativeCommands,
     TurboModuleRegistry,
     NativeModules,
+    ActionSheetIOS,
     PermissionsAndroid,
     ToastAndroid,
     DevSettings,

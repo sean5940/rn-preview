@@ -65,6 +65,8 @@ export const buildWebReplacements = (): ViteAlias[] => [
     })),
     // It has no index.js, only index.ios.js and index.android.js, and they are written in Flow.
     { find: /^react-native-linear-gradient$/, replacement: resolve(here, 'stubs/linearGradient.tsx') },
+    // Reads and writes files through native code. An empty stub has no names to take, so the constants are written out.
+    { find: /^react-native-fs$/, replacement: resolve(here, 'stubs/reactNativeFs.ts') },
     // Native code only. An empty stub swallows the pages, so the showing one is drawn by hand.
     { find: /^react-native-pager-view$/, replacement: resolve(here, 'stubs/pagerView.tsx') },
     // Left as an empty stub, the store receives nothing for its middleware slot and creation breaks.

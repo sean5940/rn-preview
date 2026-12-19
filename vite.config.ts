@@ -63,6 +63,9 @@ export default defineConfig({
         // Left alone, react-native-svg gets bundled to the native side rather than the web
         // implementation (elements.web.js) and icons become empty elements.
         esbuildOptions: { resolveExtensions: WEB_FIRST_EXTENSIONS },
+        // Some RN packages ship JSX in plain .js files. The optimizer reads .js as JavaScript only,
+        // so those fail to parse unless the type is widened.
+        rolldownOptions: { moduleTypes: { '.js': 'jsx' } },
     },
     server: {
         fs: {
